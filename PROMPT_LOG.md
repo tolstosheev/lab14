@@ -174,4 +174,7 @@
 
 **Результат:** Создан `analyzer/visualize.py` с двумя функциями: `plot_trends` (Matplotlib, двойная ось Y — рождаемость/смертность слева и продолжительность жизни справа по годам, сохранён в `data/charts/demographic_trends.png`, 121KB) и `plot_period_comparison` (Plotly, группированные столбцы по 4 метрикам для периодов 2015–2019 и 2020–2024, сохранён в `data/charts/period_comparison.html`, 4.8MB, интерактивный). Обновлён `main.py` — вызов визуализации после DuckDB анализа. Установлен plotly (не было в окружении).
 
+### Промпт 2
+**Промпт:** "Добавь тесты для визуализации: создание файлов, обработка ошибок."
 
+**Результат:** Добавлены 4 теста: test_plot_trends_creates_png, test_plot_trends_invalid_dir, test_plot_period_comparison_creates_html, test_plot_period_comparison_invalid_path. Все 34 теста проходят.

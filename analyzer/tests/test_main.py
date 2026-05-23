@@ -4,6 +4,7 @@ from pathlib import Path
 
 from analyzer.duckdb_analysis import analyze_with_duckdb, compare_performance
 from analyzer.main import load_demographic_data, clean_demographic_data, aggregate_data, save_to_parquet
+from analyzer.visualize import plot_trends, plot_period_comparison
 
 
 SAMPLE_NDJSON = (
@@ -357,3 +358,52 @@ def test_compare_performance_runs(tmp_path: Path) -> None:
     path = build_duckdb_df(tmp_path, [2015, 2020])
 
     compare_performance(path)
+
+
+def build_viz_df() -> pl.DataFrame:
+    return pl.DataFrame({
+        "country": ["Test"] * 5,
+        "year": [2015, 2016, 2017, 2018, 2019],
+        "population": [1000] * 5,
+        "birth_rate": [10.0, 9.5, 9.0, 8.5, 8.0],
+        "death_rate": [4.0, 4.5, 5.0, 5.5, 6.0],
+        "life_expectancy": [70.0, 70.5, 71.0, 71.5, 72.0],
+        "urban_population": [800, 805, 810, 815, 820],
+        "urban_pct": [80.0, 80.5, 81.0, 81.5, 82.0],
+        "source": ["test"] * 5,
+        "timestamp": ["2020-01-01"] * 5,
+    })
+
+
+def test_plot_trends_creates_png(tmp_path: Path) -> None:
+    df = build_viz_df()
+
+    out = plot_trends(df, str(tmp_path))
+
+    assert Path(out).exists()
+    assert out.endswith(".png")
+    assert Path(out).stat().st_size > 0
+
+
+def test_plot_trends_invalid_dir() -> None:
+    df = build_viz_df()
+
+    with pytest.raises(Exception):
+        plot_trends(df, "/invalid/path/that/does/not/exist")
+
+
+def test_plot_period_comparison_creates_html(tmp_path: Path) -> None:
+    df = build_viz_df()
+    parquet_path = str(tmp_path / "viz_test.parquet")
+    df.write_parquet(parquet_path)
+
+    out = plot_period_comparison(parquet_path, str(tmp_path))
+
+    assert Path(out).exists()
+    assert out.endswith(".html")
+    assert Path(out).stat().st_size > 0
+
+
+def test_plot_period_comparison_invalid_path(tmp_path: Path) -> None:
+    with pytest.raises(Exception):
+        plot_period_comparison("/nonexistent/data.parquet", str(tmp_path))
