@@ -80,6 +80,11 @@ def aggregate_data(df: pl.DataFrame) -> pl.DataFrame:
     return result
 
 
+def save_to_parquet(df: pl.DataFrame, path: str) -> None:
+    df.write_parquet(path)
+    print(f"Saved {df.shape[0]} rows × {df.shape[1]} columns to {path}")
+
+
 def main() -> None:
     df = load_demographic_data(str(HERE / "../data/demographic_data.json"))
 
@@ -111,6 +116,8 @@ def main() -> None:
                 print(f"  {col}: {n}")
 
     aggregate_data(df)
+
+    save_to_parquet(df, str(HERE / "../data/demographic_data.parquet"))
 
 
 if __name__ == "__main__":
