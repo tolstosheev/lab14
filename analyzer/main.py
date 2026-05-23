@@ -4,8 +4,10 @@ import polars as pl
 
 try:
     from duckdb_analysis import analyze_with_duckdb, compare_performance
+    from visualize import plot_trends, plot_period_comparison
 except ImportError:
     from analyzer.duckdb_analysis import analyze_with_duckdb, compare_performance
+    from analyzer.visualize import plot_trends, plot_period_comparison
 
 HERE = Path(__file__).parent
 
@@ -126,6 +128,10 @@ def main() -> None:
 
     analyze_with_duckdb(str(HERE / "../data/demographic_data.parquet"))
     compare_performance(str(HERE / "../data/demographic_data.parquet"))
+
+    charts_dir = str(HERE / "../data/charts")
+    plot_trends(df, charts_dir)
+    plot_period_comparison(str(HERE / "../data/demographic_data.parquet"), charts_dir)
 
 
 if __name__ == "__main__":
