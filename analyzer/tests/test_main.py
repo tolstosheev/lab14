@@ -2,7 +2,7 @@ import polars as pl
 import pytest
 from pathlib import Path
 
-from analyzer.main import load_demographic_data, clean_demographic_data
+from analyzer.main import load_demographic_data, clean_demographic_data, aggregate_data
 
 
 SAMPLE_NDJSON = (
@@ -169,3 +169,56 @@ def test_clean_clean_data_unchanged() -> None:
     assert result["year"].to_list() == [2020]
     assert result["population"].to_list() == [1000]
     assert result["birth_rate"].to_list() == [10.0]
+
+
+def build_agg_df(years: list[int]) -> pl.DataFrame:
+    rows: list[dict] = []
+    for y in years:
+        rows.append({
+            "country": "Test", "year": y, "population": 1000, "birth_rate": 10.0,
+            "death_rate": 5.0, "life_expectancy": 70.0, "urban_population": 800,
+            "urban_pct": 80.0, "source": "test", "timestamp": "2020-01-01",
+        })
+    return pl.DataFrame(rows)
+
+
+def test_aggregate_two_periods() -> None:
+    df = build_agg_df([2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024])
+
+    result = aggregate_data(df)
+
+    periods = result["period"].to_list()
+    assert periods == ["2015-2019", "2020-2024"]
+    for col in result.columns:
+        if col.endswith("_count"):
+            assert result[col].to_list() == [5, 5], f"{col} expected [5, 5]"
+
+
+def test_aggregate_single_period() -> None:
+    df = build_agg_df([2015, 2016, 2017])
+
+    result = aggregate_data(df)
+
+    assert result["period"].to_list() == ["2015-2019"]
+    for col in result.columns:
+        if col.endswith("_count"):
+            assert result[col].to_list() == [3], f"{col} expected [3]"
+
+
+def test_aggregate_empty_dataframe() -> None:
+    df = pl.DataFrame({
+        "country": pl.Series([], dtype=pl.String),
+        "year": pl.Series([], dtype=pl.Int64),
+        "population": pl.Series([], dtype=pl.Int64),
+        "birth_rate": pl.Series([], dtype=pl.Float64),
+        "death_rate": pl.Series([], dtype=pl.Float64),
+        "life_expectancy": pl.Series([], dtype=pl.Float64),
+        "urban_population": pl.Series([], dtype=pl.Int64),
+        "urban_pct": pl.Series([], dtype=pl.Float64),
+        "source": pl.Series([], dtype=pl.String),
+        "timestamp": pl.Series([], dtype=pl.String),
+    })
+
+    result = aggregate_data(df)
+
+    assert result.shape == (0, 31)
