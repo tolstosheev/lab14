@@ -145,3 +145,11 @@
 - Количество промптов: 2
 - Что исправлено вручную: —
 - Время: ~10 мин
+
+## Задание 8: Анализ через DuckDB (SQL)
+**Инструмент:** opencode (big-pickle)
+
+### Промпт 1
+**Промпт:** "Создай duckdb_analysis.py с SQL-запросом к Parquet: фильтрация WHERE year BETWEEN, группировка по периодам, сортировка. Замер времени выполнения, сравнение с Polars."
+
+**Результат:** Создан `analyzer/duckdb_analysis.py` — функции `analyze_with_duckdb` (SQL к Parquet) и `compare_performance` (Polars vs DuckDB). SQL: `CASE WHEN year < 2020 THEN '2015-2019' ELSE '2020-2024' END`, `GROUP BY`, `ORDER BY`. Производительность на 10 rows: Polars 0.0013s vs DuckDB 0.0051s (DuckDB медленнее в 0.26x из-за накладных расходов на малом объёме).

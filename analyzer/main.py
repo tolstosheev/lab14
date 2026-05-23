@@ -2,6 +2,8 @@ from pathlib import Path
 
 import polars as pl
 
+from duckdb_analysis import analyze_with_duckdb, compare_performance
+
 HERE = Path(__file__).parent
 
 
@@ -118,6 +120,9 @@ def main() -> None:
     aggregate_data(df)
 
     save_to_parquet(df, str(HERE / "../data/demographic_data.parquet"))
+
+    analyze_with_duckdb(str(HERE / "../data/demographic_data.parquet"))
+    compare_performance(str(HERE / "../data/demographic_data.parquet"))
 
 
 if __name__ == "__main__":
