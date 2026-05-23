@@ -76,3 +76,11 @@
 - Количество промптов: 3
 - Что исправлено вручную: исправлена кодировка вывода — при запуске на Windows (cp1251) `print(df.head(5))` падал с `UnicodeEncodeError` из-за кириллицы; исправлено установкой `PYTHONIOENCODING=utf-8`
 - Время: ~15 мин
+
+## Задание 5: Очистка и валидация данных
+**Инструмент:** opencode (big-pickle)
+
+### Промпт 1
+**Промпт:** "Реализуй функцию clean_demographic_data в analyzer/main.py. Удаление дубликатов по году, заполнение null-полей (population/urban_population → 0, rates → медиана, urban_pct → пересчёт). Вывод количества изменений на каждом шаге."
+
+**Результат:** Добавлена clean_demographic_data: unique(subset=["year"]) для дубликатов, fill_null(0) для population/urban_population, fill_null(median) для birth_rate/death_rate/life_expectancy, условный when/then для пересчёта urban_pct. main() переписан — вывод до/после очистки. Данные чистые (0 дубликатов, 0 пропусков). Все 7 тестов проходят.

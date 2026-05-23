@@ -5,14 +5,55 @@ def load_demographic_data(path: str) -> pl.DataFrame:
     return pl.read_ndjson(path)
 
 
+def clean_demographic_data(df: pl.DataFrame) -> pl.DataFrame:
+    before = df.shape[0]
+
+    df = df.unique(subset=["year"], keep="first")
+    removed = before - df.shape[0]
+    print(f"Removed {removed} duplicate rows")
+
+    for col in ["population", "urban_population"]:
+        nulls = df[col].null_count()
+        if nulls > 0:
+            print(f"Filled {nulls} nulls in {col} with 0")
+        df = df.with_columns(df[col].fill_null(0).alias(col))
+
+    for col in ["birth_rate", "death_rate", "life_expectancy"]:
+        nulls = df[col].null_count()
+        if nulls > 0:
+            median = df[col].median()
+            print(f"Filled {nulls} nulls in {col} with median ({median})")
+            df = df.with_columns(df[col].fill_null(median).alias(col))
+
+    urban_pct_nulls = df["urban_pct"].null_count()
+    if urban_pct_nulls > 0:
+        df = df.with_columns(
+            pl.when(
+                (pl.col("population") > 0) & (pl.col("urban_population") > 0)
+            )
+            .then(pl.col("urban_population") / pl.col("population") * 100)
+            .otherwise(pl.col("urban_pct"))
+            .alias("urban_pct")
+        )
+        print(f"Recalculated {urban_pct_nulls} nulls in urban_pct")
+
+    print(f"Shape after cleaning: {df.shape[0]} rows x {df.shape[1]} columns")
+    return df
+
+
 def main() -> None:
     df = load_demographic_data("../data/demographic_data.json")
 
-    print("First 5 rows:")
-    print(df.head(5))
+    print("Before cleaning:")
+    print(f"Shape: {df.shape[0]} rows x {df.shape[1]} columns")
+    print(f"Total missing values: {int(df.null_count().sum_horizontal().to_numpy()[0])}")
     print()
 
-    print(f"Shape: {df.shape[0]} rows x {df.shape[1]} columns")
+    df = clean_demographic_data(df)
+
+    print()
+    print("First 5 rows after cleaning:")
+    print(df.head(5))
     print()
 
     print("Column types:")
@@ -21,14 +62,14 @@ def main() -> None:
     print()
 
     nulls = df.null_count()
-    total_nulls = nulls.sum_horizontal().to_numpy()[0]
-    print(f"Total missing values: {int(total_nulls)}")
+    total_nulls = int(nulls.sum_horizontal().to_numpy()[0])
+    print(f"Total missing values after cleaning: {total_nulls}")
     if total_nulls > 0:
         print("Null counts per column:")
         for col in df.columns:
-            n = nulls[col].to_numpy()[0]
+            n = int(nulls[col].to_numpy()[0])
             if n > 0:
-                print(f"  {col}: {int(n)}")
+                print(f"  {col}: {n}")
 
 
 if __name__ == "__main__":
