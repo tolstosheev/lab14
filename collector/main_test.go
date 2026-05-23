@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -73,7 +74,7 @@ func TestFetchIndicatorFromURL(t *testing.T) {
 			ts := newTestServer(tt.response)
 			defer ts.Close()
 
-			got, err := fetchIndicatorFromURL(ts.URL)
+			got, err := fetchIndicatorFromURL(context.Background(), ts.URL)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("fetchIndicatorFromURL() error = %v, wantErr = %v", err, tt.wantErr)
 				return
@@ -127,7 +128,7 @@ func TestFetchIndicatorFromURLErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			defer tt.server.Close()
-			_, err := fetchIndicatorFromURL(tt.server.URL)
+			_, err := fetchIndicatorFromURL(context.Background(), tt.server.URL)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("fetchIndicatorFromURL() error = %v, wantErr = %v", err, tt.wantErr)
 			}
@@ -164,7 +165,7 @@ func TestWBURL(t *testing.T) {
 }
 
 func TestCollectDemographics(t *testing.T) {
-	records := collectDemographics()
+	records := collectDemographics(context.Background())
 
 	if len(records) == 0 {
 		t.Fatal("expected at least 1 record")
@@ -204,7 +205,7 @@ func TestCollectDemographics(t *testing.T) {
 }
 
 func TestCollectDemographicsFieldsConsistent(t *testing.T) {
-	records := collectDemographics()
+	records := collectDemographics(context.Background())
 
 	for _, r := range records {
 		expectedUrbanPct := float64(0)
@@ -451,7 +452,7 @@ func TestBatchedWriter_TimeoutTriggersFlush(t *testing.T) {
 }
 
 func TestJSONSerializationRoundTrip(t *testing.T) {
-	records := collectDemographics()
+	records := collectDemographics(context.Background())
 	if len(records) == 0 {
 		t.Fatal("no records to serialize")
 	}

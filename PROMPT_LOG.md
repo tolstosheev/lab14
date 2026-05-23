@@ -35,3 +35,11 @@
 - Количество промптов: 2
 - Что исправлено вручную: нет
 - Время: ~15 мин
+
+## Задание 3: Graceful shutdown
+**Инструмент:** opencode (big-pickle)
+
+### Промпт 1
+**Промпт:** "Реализуй graceful shutdown. Добавь обработку SIGINT/SIGTERM через signal.Notify. Передавай context.Context в fetchIndicatorFromURL (NewRequestWithContext) и collectDemographics. При сигнале — отмена контекста, прерывание HTTP-запросов, флаш буфера, закрытие соединений."
+
+**Результат:** В fetchIndicatorFromURL добавлен параметр ctx context.Context, httpClient.Get заменён на NewRequestWithContext. В collectDemographics добавлен ctx, пробрасывается во все горутины. В main — context.WithCancel, signal.Notify(os.Interrupt, syscall.SIGTERM), горутина отмены контекста, httpClient.CloseIdleConnections() после записи. Все 29 тестов обновлены (context.Background()), проходят.

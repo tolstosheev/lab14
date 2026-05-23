@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/signal"
 	"sort"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -134,8 +137,12 @@ func (w *BatchedWriter) Close() error {
 	return w.file.Close()
 }
 
-func fetchIndicatorFromURL(url string) (*WBSeries, error) {
-	resp, err := httpClient.Get(url)
+func fetchIndicatorFromURL(ctx context.Context, url string) (*WBSeries, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create request: %w", err)
+	}
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
 	}
@@ -186,7 +193,7 @@ func wbURL(indicator string) string {
 	return fmt.Sprintf("https://api.worldbank.org/v2/country/RU/indicator/%s?format=json&per_page=100", indicator)
 }
 
-func collectDemographics() []DemographicRecord {
+func collectDemographics(ctx context.Context) []DemographicRecord {
 	indicators := []string{
 		"SP.POP.TOTL",
 		"SP.DYN.CBRT.IN",
@@ -208,7 +215,7 @@ func collectDemographics() []DemographicRecord {
 		wg.Add(1)
 		go func(indicator string) {
 			defer wg.Done()
-			series, err := fetchIndicatorFromURL(wbURL(indicator))
+			series, err := fetchIndicatorFromURL(ctx, wbURL(indicator))
 			ch <- result{indicator, series, err}
 		}(ind)
 	}
@@ -304,7 +311,19 @@ func writeRecords(records []DemographicRecord, filePath string) error {
 }
 
 func main() {
-	records := collectDemographics()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+
+	go func() {
+		<-sigCh
+		fmt.Fprintln(os.Stderr, "\nShutting down gracefully...")
+		cancel()
+	}()
+
+	records := collectDemographics(ctx)
 
 	writer, err := NewBatchedWriter("../data/demographic_data.json", BATCH_SIZE, BATCH_TIMEOUT)
 	if err != nil {
@@ -325,6 +344,8 @@ func main() {
 		fmt.Fprintf(os.Stderr, "failed to close writer: %v", err)
 		os.Exit(1)
 	}
+
+	httpClient.CloseIdleConnections()
 
 	fmt.Printf("Collected %d demographic records\n", len(records))
 }
