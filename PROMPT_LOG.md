@@ -66,3 +66,8 @@
 **Промпт:** "Проведи code review Python-скрипта. Добавь тесты — успешная загрузка, отсутствующий файл, соответствие колонок, типы данных."
 
 **Результат:** Code review — удалён неиспользуемый import sys. Добавлены analyzer/tests/__init__.py и analyzer/tests/test_main.py (4 теста: test_load_data_success, test_load_data_missing_file, test_load_data_columns_match, test_load_data_types). Все проходят.
+
+### Промпт 3
+**Промпт:** "Улучши тестовое покрытие Python-скрипта. Добавь тесты на пустой NDJSON, невалидный JSON, null-значения в полях."
+
+**Результат:** Добавлены 3 теста: test_load_data_empty (пустой файл → ошибка), test_load_data_invalid_json (битый JSON → ошибка), test_load_data_with_nulls (null-поля корректно загружаются). Итого 7 тестов, все проходят.

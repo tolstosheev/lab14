@@ -58,3 +58,37 @@ def test_load_data_types(tmp_path: Path) -> None:
     assert df.schema["year"] == pl.Int64
     assert df.schema["population"] == pl.Int64
     assert df.schema["birth_rate"] == pl.Float64
+
+
+def test_load_data_empty(tmp_path: Path) -> None:
+    file_path = tmp_path / "empty.json"
+    file_path.write_text("", encoding="utf-8")
+
+    with pytest.raises(Exception):
+        load_demographic_data(str(file_path))
+
+
+def test_load_data_invalid_json(tmp_path: Path) -> None:
+    file_path = tmp_path / "bad.json"
+    file_path.write_text("{broken json", encoding="utf-8")
+
+    with pytest.raises(Exception):
+        load_demographic_data(str(file_path))
+
+
+def test_load_data_with_nulls(tmp_path: Path) -> None:
+    file_path = tmp_path / "nulls.json"
+    file_path.write_text(
+        '{"country":"Test","year":2020,"population":null,'
+        '"birth_rate":10.0,"death_rate":5.0,"life_expectancy":null,'
+        '"urban_population":800,"urban_pct":80.0,"source":"test",'
+        '"timestamp":"2020-01-01T00:00:00Z"}',
+        encoding="utf-8",
+    )
+
+    df = load_demographic_data(str(file_path))
+
+    assert df.shape == (1, 10)
+    assert df["population"].to_list() == [None]
+    assert df["life_expectancy"].to_list() == [None]
+    assert df["birth_rate"].to_list() == [10.0]
