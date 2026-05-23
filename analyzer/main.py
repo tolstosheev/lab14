@@ -46,6 +46,40 @@ def clean_demographic_data(df: pl.DataFrame) -> pl.DataFrame:
     return df
 
 
+def aggregate_data(df: pl.DataFrame) -> pl.DataFrame:
+    df = df.with_columns(
+        pl.when(pl.col("year") < 2020)
+        .then(pl.lit("2015-2019"))
+        .otherwise(pl.lit("2020-2024"))
+        .alias("period")
+    )
+
+    agg_cols = ["population", "birth_rate", "death_rate", "life_expectancy", "urban_population", "urban_pct"]
+    aggs = [pl.col(c).count().alias(f"{c}_count") for c in agg_cols]
+    aggs += [pl.col(c).sum().alias(f"{c}_sum") for c in agg_cols]
+    aggs += [pl.col(c).mean().alias(f"{c}_avg") for c in agg_cols]
+    aggs += [pl.col(c).min().alias(f"{c}_min") for c in agg_cols]
+    aggs += [pl.col(c).max().alias(f"{c}_max") for c in agg_cols]
+
+    result = df.group_by("period").agg(aggs).sort("period")
+
+    print("\nAggregation by period:")
+    print(result)
+    print()
+
+    total = df.select(
+        [pl.col(c).count().alias(f"{c}_count") for c in agg_cols]
+        + [pl.col(c).sum().alias(f"{c}_sum") for c in agg_cols]
+        + [pl.col(c).mean().alias(f"{c}_avg") for c in agg_cols]
+        + [pl.col(c).min().alias(f"{c}_min") for c in agg_cols]
+        + [pl.col(c).max().alias(f"{c}_max") for c in agg_cols]
+    )
+    print("Total aggregates:")
+    print(total)
+
+    return result
+
+
 def main() -> None:
     df = load_demographic_data(str(HERE / "../data/demographic_data.json"))
 
@@ -75,6 +109,8 @@ def main() -> None:
             n = int(nulls[col].to_numpy()[0])
             if n > 0:
                 print(f"  {col}: {n}")
+
+    aggregate_data(df)
 
 
 if __name__ == "__main__":
