@@ -30,3 +30,8 @@
 **Промпт:** "Проведи code review BatchedWriter. Найди проблемы производительности, корректности, безопасности. Улучши тестовое покрытие: table-driven тесты для конструктора, функциональные тесты для batch-size триггера, timeout триггера, Close, пустых записей, множественных батчей, невалидного пути."
 
 **Результат:** Code review: добавлена валидация batchSize > 0 и batchTimeout > 0 в NewBatchedWriter (предотвращение panic в time.NewTicker при неположительном таймауте). Тесты: table-driven TestNewBatchedWriter (5 сценариев: валидные параметры, нулевой/отрицательный batchSize, нулевой/отрицательный timeout); TestBatchedWriter_InvalidPath; TestBatchedWriter_BatchSizeTriggersFlush (4 записи с batchSize=2 → 2 флаша); TestBatchedWriter_CloseFlushesRemaining; TestBatchedWriter_EmptyRecords (Close без Add → пустой файл); TestBatchedWriter_MultipleBatches (7 записей с batchSize=3); TestBatchedWriter_TimeoutTriggersFlush (1 запись, 50ms timeout → автоматический флаш). Итого 29 тестов, все проходят.
+
+### Итого
+- Количество промптов: 2
+- Что исправлено вручную: нет
+- Время: ~15 мин
