@@ -6,7 +6,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func newTestServer(response string) *httptest.Server {
@@ -251,6 +253,200 @@ func TestWriteRecordsFileError(t *testing.T) {
 	err := writeRecords(nil, "/invalid/path/file.json")
 	if err == nil {
 		t.Error("expected error for invalid path")
+	}
+}
+
+func TestNewBatchedWriter(t *testing.T) {
+	tests := []struct {
+		name        string
+		batchSize   int
+		batchTimeout time.Duration
+		wantErr     bool
+	}{
+		{name: "valid params", batchSize: 5, batchTimeout: time.Second, wantErr: false},
+		{name: "zero batch size", batchSize: 0, batchTimeout: time.Second, wantErr: true},
+		{name: "negative batch size", batchSize: -1, batchTimeout: time.Second, wantErr: true},
+		{name: "zero timeout", batchSize: 5, batchTimeout: 0, wantErr: true},
+		{name: "negative timeout", batchSize: 5, batchTimeout: -time.Second, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			filePath := filepath.Join(tmpDir, "test.json")
+			w, err := NewBatchedWriter(filePath, tt.batchSize, tt.batchTimeout)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("NewBatchedWriter() error = %v, wantErr = %v", err, tt.wantErr)
+			}
+			if !tt.wantErr {
+				w.Close()
+			}
+		})
+	}
+}
+
+func TestBatchedWriter_InvalidPath(t *testing.T) {
+	_, err := NewBatchedWriter("/invalid/path/file.json", 5, time.Hour)
+	if err == nil {
+		t.Error("expected error for invalid path")
+	}
+}
+
+func TestBatchedWriter_BatchSizeTriggersFlush(t *testing.T) {
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "batch_test.json")
+
+	w, err := NewBatchedWriter(filePath, 2, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := DemographicRecord{
+		Country: "Российская Федерация", Year: 2020, Population: 1000,
+		BirthRate: 10, DeathRate: 10, LifeExpectancy: 70, Source: "world_bank",
+	}
+
+	for i := 0; i < 4; i++ {
+		rec.Year = 2020 + i
+		if err := w.Add(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 4 {
+		t.Errorf("expected 4 lines, got %d", len(lines))
+	}
+}
+
+func TestBatchedWriter_CloseFlushesRemaining(t *testing.T) {
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "close_test.json")
+
+	w, err := NewBatchedWriter(filePath, 10, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := DemographicRecord{
+		Country: "Российская Федерация", Year: 2020, Population: 1000,
+		BirthRate: 10, DeathRate: 10, LifeExpectancy: 70, Source: "world_bank",
+	}
+
+	if err := w.Add(rec); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 1 {
+		t.Errorf("expected 1 line, got %d", len(lines))
+	}
+}
+
+func TestBatchedWriter_EmptyRecords(t *testing.T) {
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "empty_test.json")
+
+	w, err := NewBatchedWriter(filePath, 5, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) != 0 {
+		t.Errorf("expected empty file, got %d bytes", len(data))
+	}
+}
+
+func TestBatchedWriter_MultipleBatches(t *testing.T) {
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "multi_batch_test.json")
+
+	w, err := NewBatchedWriter(filePath, 3, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := DemographicRecord{
+		Country: "Российская Федерация", Year: 2020, Population: 1000,
+		BirthRate: 10, DeathRate: 10, LifeExpectancy: 70, Source: "world_bank",
+	}
+
+	for i := 0; i < 7; i++ {
+		rec.Year = 2020 + i
+		if err := w.Add(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 7 {
+		t.Errorf("expected 7 lines, got %d", len(lines))
+	}
+}
+
+func TestBatchedWriter_TimeoutTriggersFlush(t *testing.T) {
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "timeout_test.json")
+
+	w, err := NewBatchedWriter(filePath, 10, 50*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := DemographicRecord{
+		Country: "Российская Федерация", Year: 2020, Population: 1000,
+		BirthRate: 10, DeathRate: 10, LifeExpectancy: 70, Source: "world_bank",
+	}
+
+	if err := w.Add(rec); err != nil {
+		t.Fatal(err)
+	}
+
+	time.Sleep(200 * time.Millisecond)
+
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 1 {
+		t.Errorf("expected 1 line, got %d", len(lines))
 	}
 }
 

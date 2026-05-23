@@ -46,6 +46,13 @@ type BatchedWriter struct {
 }
 
 func NewBatchedWriter(filePath string, batchSize int, batchTimeout time.Duration) (*BatchedWriter, error) {
+	if batchSize <= 0 {
+		return nil, fmt.Errorf("batchSize must be positive, got %d", batchSize)
+	}
+	if batchTimeout <= 0 {
+		return nil, fmt.Errorf("batchTimeout must be positive, got %v", batchTimeout)
+	}
+
 	file, err := os.Create(filePath)
 	if err != nil {
 		return nil, fmt.Errorf("create file: %w", err)

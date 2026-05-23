@@ -25,3 +25,8 @@
 **Промпт:** "Реализуй BatchedWriter — буферизированный писатель для пакетной записи DemographicRecord в NDJSON. Пакетная запись при достижении BATCH_SIZE записей или по таймауту BATCH_TIMEOUT. Используй sync.Mutex для потокобезопасности, фоновую горутину с тикером."
 
 **Результат:** Реализован BatchedWriter: NewBatchedWriter, Add с проверкой batchSize, flush с JSON-кодированием, Close с завершением фоновой горутины через done-канал. Фоновая горутина с time.Ticker и select на done-канал. Константы BATCH_SIZE=5, BATCH_TIMEOUT=5s. main() переписан на использование BatchedWriter. Все 21 старых теста проходят.
+
+### Промпт 2
+**Промпт:** "Проведи code review BatchedWriter. Найди проблемы производительности, корректности, безопасности. Улучши тестовое покрытие: table-driven тесты для конструктора, функциональные тесты для batch-size триггера, timeout триггера, Close, пустых записей, множественных батчей, невалидного пути."
+
+**Результат:** Code review: добавлена валидация batchSize > 0 и batchTimeout > 0 в NewBatchedWriter (предотвращение panic в time.NewTicker при неположительном таймауте). Тесты: table-driven TestNewBatchedWriter (5 сценариев: валидные параметры, нулевой/отрицательный batchSize, нулевой/отрицательный timeout); TestBatchedWriter_InvalidPath; TestBatchedWriter_BatchSizeTriggersFlush (4 записи с batchSize=2 → 2 флаша); TestBatchedWriter_CloseFlushesRemaining; TestBatchedWriter_EmptyRecords (Close без Add → пустой файл); TestBatchedWriter_MultipleBatches (7 записей с batchSize=3); TestBatchedWriter_TimeoutTriggersFlush (1 запись, 50ms timeout → автоматический флаш). Итого 29 тестов, все проходят.
