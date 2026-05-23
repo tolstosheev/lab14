@@ -2,6 +2,7 @@ import polars as pl
 import pytest
 from pathlib import Path
 
+from analyzer.duckdb_analysis import analyze_with_duckdb, compare_performance
 from analyzer.main import load_demographic_data, clean_demographic_data, aggregate_data, save_to_parquet
 
 
@@ -284,3 +285,75 @@ def test_save_parquet_roundtrip(tmp_path: Path) -> None:
     assert loaded["year"].to_list() == [2020]
     assert loaded["population"].to_list() == [1000]
     assert loaded["birth_rate"].to_list() == [10.0]
+
+
+def build_duckdb_df(tmp_path: Path, years: list[int]) -> str:
+    rows: list[dict] = []
+    for y in years:
+        rows.append({
+            "country": "Test", "year": y, "population": 1000, "birth_rate": 10.0,
+            "death_rate": 5.0, "life_expectancy": 70.0, "urban_population": 800,
+            "urban_pct": 80.0, "source": "test", "timestamp": "2020-01-01",
+        })
+    path = str(tmp_path / "test_duckdb.parquet")
+    pl.DataFrame(rows).write_parquet(path)
+    return path
+
+
+def test_duckdb_returns_correct_periods(tmp_path: Path) -> None:
+    path = build_duckdb_df(tmp_path, [2019, 2020])
+
+    result = analyze_with_duckdb(path)
+
+    assert result["period"].to_list() == ["2015-2019", "2020-2024"]
+    assert result["count"].to_list() == [1, 1]
+
+
+def test_duckdb_all_years(tmp_path: Path) -> None:
+    path = build_duckdb_df(tmp_path, list(range(2015, 2025)))
+
+    result = analyze_with_duckdb(path)
+
+    assert result["period"].to_list() == ["2015-2019", "2020-2024"]
+    assert result["count"].to_list() == [5, 5]
+
+
+def test_duckdb_aggregate_values(tmp_path: Path) -> None:
+    path = build_duckdb_df(tmp_path, [2015, 2020])
+
+    result = analyze_with_duckdb(path)
+
+    assert result["population_avg"].to_list() == [1000.0, 1000.0]
+    assert result["birth_rate_avg"].to_list() == [10.0, 10.0]
+    assert result["death_rate_avg"].to_list() == [5.0, 5.0]
+
+
+def test_duckdb_invalid_path() -> None:
+    with pytest.raises(Exception):
+        analyze_with_duckdb("/nonexistent/input.parquet")
+
+
+def test_duckdb_empty_data(tmp_path: Path) -> None:
+    path = str(tmp_path / "empty.parquet")
+    pl.DataFrame({
+        "country": pl.Series([], dtype=pl.String),
+        "year": pl.Series([], dtype=pl.Int64),
+        "population": pl.Series([], dtype=pl.Int64),
+        "birth_rate": pl.Series([], dtype=pl.Float64),
+        "death_rate": pl.Series([], dtype=pl.Float64),
+        "life_expectancy": pl.Series([], dtype=pl.Float64),
+        "urban_population": pl.Series([], dtype=pl.Int64),
+        "urban_pct": pl.Series([], dtype=pl.Float64),
+        "source": pl.Series([], dtype=pl.String),
+        "timestamp": pl.Series([], dtype=pl.String),
+    }).write_parquet(path)
+
+    result = analyze_with_duckdb(path)
+
+    assert result.shape == (0, 9)
+
+
+def test_compare_performance_runs(tmp_path: Path) -> None:
+    path = build_duckdb_df(tmp_path, [2015, 2020])
+
+    compare_performance(path)

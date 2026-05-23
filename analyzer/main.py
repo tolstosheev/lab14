@@ -2,7 +2,10 @@ from pathlib import Path
 
 import polars as pl
 
-from duckdb_analysis import analyze_with_duckdb, compare_performance
+try:
+    from duckdb_analysis import analyze_with_duckdb, compare_performance
+except ImportError:
+    from analyzer.duckdb_analysis import analyze_with_duckdb, compare_performance
 
 HERE = Path(__file__).parent
 

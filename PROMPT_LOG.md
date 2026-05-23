@@ -153,3 +153,8 @@
 **Промпт:** "Создай duckdb_analysis.py с SQL-запросом к Parquet: фильтрация WHERE year BETWEEN, группировка по периодам, сортировка. Замер времени выполнения, сравнение с Polars."
 
 **Результат:** Создан `analyzer/duckdb_analysis.py` — функции `analyze_with_duckdb` (SQL к Parquet) и `compare_performance` (Polars vs DuckDB). SQL: `CASE WHEN year < 2020 THEN '2015-2019' ELSE '2020-2024' END`, `GROUP BY`, `ORDER BY`. Производительность на 10 rows: Polars 0.0013s vs DuckDB 0.0051s (DuckDB медленнее в 0.26x из-за накладных расходов на малом объёме).
+
+### Промпт 2
+**Промпт:** "Добавь тесты для DuckDB анализа: периоды, агрегаты, пустые данные, невалидный путь, smoke-тест compare_performance."
+
+**Результат:** Добавлены 6 тестов: test_duckdb_returns_correct_periods, test_duckdb_all_years, test_duckdb_aggregate_values, test_duckdb_invalid_path, test_duckdb_empty_data, test_compare_performance_runs. Исправлен импорт в `main.py` (try/except для запуска и как модуля), установлен pyarrow. Все 30 тестов проходят.
