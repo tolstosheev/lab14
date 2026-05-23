@@ -53,3 +53,11 @@
 - Количество промптов: 2
 - Что исправлено вручную: исправлена проверка в TestCollectDemographicsCancelled — collectDemographics возвращает nil-слайс при пустом результате (корректное поведение Go), а не пустой ненулевой слайс; тест заменён с records == nil на len(records) != 0
 - Время: ~15 мин
+
+## Задание 4: Импорт данных в Polars
+**Инструмент:** opencode (big-pickle)
+
+### Промпт 1
+**Промпт:** "Создай Python-скрипт, который загружает NDJSON демографических данных в Polars DataFrame. Выведи первые 5 строк, shape, типы колонок, количество пропусков."
+
+**Результат:** Созданы analyzer/__init__.py, analyzer/main.py (функция load_demographic_data + main с head(5), shape, dtypes, null_count), analyzer/requirements.txt (polars, duckdb, plotly, matplotlib, pytest). Скрипт запускается, данные загружаются: 10 строк x 10 колонок, пропусков нет.
