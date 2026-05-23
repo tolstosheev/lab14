@@ -65,7 +65,10 @@ func fetchIndicatorFromURL(url string) (*WBSeries, error) {
 	for _, r := range records {
 		if r.Value != nil {
 			var year int
-			fmt.Sscanf(r.Year, "%d", &year)
+			_, err := fmt.Sscanf(r.Year, "%d", &year)
+			if err != nil {
+				continue
+			}
 			if year >= 2015 && year <= 2025 {
 				values[year] = *r.Value
 			}
