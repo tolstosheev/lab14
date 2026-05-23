@@ -61,3 +61,8 @@
 **Промпт:** "Создай Python-скрипт, который загружает NDJSON демографических данных в Polars DataFrame. Выведи первые 5 строк, shape, типы колонок, количество пропусков."
 
 **Результат:** Созданы analyzer/__init__.py, analyzer/main.py (функция load_demographic_data + main с head(5), shape, dtypes, null_count), analyzer/requirements.txt (polars, duckdb, plotly, matplotlib, pytest). Скрипт запускается, данные загружаются: 10 строк x 10 колонок, пропусков нет.
+
+### Промпт 2
+**Промпт:** "Проведи code review Python-скрипта. Добавь тесты — успешная загрузка, отсутствующий файл, соответствие колонок, типы данных."
+
+**Результат:** Code review — удалён неиспользуемый import sys. Добавлены analyzer/tests/__init__.py и analyzer/tests/test_main.py (4 теста: test_load_data_success, test_load_data_missing_file, test_load_data_columns_match, test_load_data_types). Все проходят.

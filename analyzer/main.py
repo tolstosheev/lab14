@@ -1,5 +1,4 @@
 import polars as pl
-import sys
 
 
 def load_demographic_data(path: str) -> pl.DataFrame:
