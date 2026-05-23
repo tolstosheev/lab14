@@ -91,7 +91,7 @@ def plot_period_comparison(parquet_path: str, output_dir: str) -> str:
     )
 
     out = str(Path(output_dir) / "period_comparison.html")
-    fig.write_html(out)
+    fig.write_html(out, include_plotlyjs="cdn")
     print(f"Saved period comparison chart to {out}")
     return out
 
