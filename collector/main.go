@@ -13,6 +13,11 @@ import (
 
 var httpClient = &http.Client{Timeout: 30 * time.Second}
 
+const (
+	BATCH_SIZE    = 5
+	BATCH_TIMEOUT = 5 * time.Second
+)
+
 type DemographicRecord struct {
 	Country         string    `json:"country"`
 	Year            int       `json:"year"`
@@ -28,6 +33,98 @@ type DemographicRecord struct {
 
 type WBSeries struct {
 	Values map[int]float64
+}
+
+type BatchedWriter struct {
+	batchSize    int
+	batchTimeout time.Duration
+	records      []DemographicRecord
+	file         *os.File
+	mu           sync.Mutex
+	lastFlush    time.Time
+	done         chan struct{}
+}
+
+func NewBatchedWriter(filePath string, batchSize int, batchTimeout time.Duration) (*BatchedWriter, error) {
+	file, err := os.Create(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("create file: %w", err)
+	}
+
+	w := &BatchedWriter{
+		batchSize:    batchSize,
+		batchTimeout: batchTimeout,
+		records:      make([]DemographicRecord, 0, batchSize),
+		file:         file,
+		lastFlush:    time.Now(),
+		done:         make(chan struct{}),
+	}
+
+	w.startFlushLoop()
+	return w, nil
+}
+
+func (w *BatchedWriter) startFlushLoop() {
+	go func() {
+		ticker := time.NewTicker(w.batchTimeout)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				w.mu.Lock()
+				if len(w.records) > 0 && time.Since(w.lastFlush) >= w.batchTimeout {
+					w.flush()
+				}
+				w.mu.Unlock()
+			case <-w.done:
+				return
+			}
+		}
+	}()
+}
+
+func (w *BatchedWriter) Add(record DemographicRecord) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.records = append(w.records, record)
+	if len(w.records) >= w.batchSize {
+		return w.flush()
+	}
+	return nil
+}
+
+func (w *BatchedWriter) flush() error {
+	if len(w.records) == 0 {
+		return nil
+	}
+
+	enc := json.NewEncoder(w.file)
+	for _, r := range w.records {
+		err := enc.Encode(r)
+		if err != nil {
+			return fmt.Errorf("encode record: %w", err)
+		}
+	}
+
+	w.records = w.records[:0]
+	w.lastFlush = time.Now()
+	return nil
+}
+
+func (w *BatchedWriter) Close() error {
+	close(w.done)
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	err := w.flush()
+	if err != nil {
+		w.file.Close()
+		return err
+	}
+
+	return w.file.Close()
 }
 
 func fetchIndicatorFromURL(url string) (*WBSeries, error) {
@@ -202,9 +299,23 @@ func writeRecords(records []DemographicRecord, filePath string) error {
 func main() {
 	records := collectDemographics()
 
-	err := writeRecords(records, "../data/demographic_data.json")
+	writer, err := NewBatchedWriter("../data/demographic_data.json", BATCH_SIZE, BATCH_TIMEOUT)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to write records: %v", err)
+		fmt.Fprintf(os.Stderr, "failed to create writer: %v", err)
+		os.Exit(1)
+	}
+
+	for _, r := range records {
+		err := writer.Add(r)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "failed to write record: %v", err)
+			os.Exit(1)
+		}
+	}
+
+	err = writer.Close()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to close writer: %v", err)
 		os.Exit(1)
 	}
 
