@@ -48,3 +48,8 @@
 **Промпт:** "Проведи code review graceful shutdown. Добавь тесты на отмену контекста: cancelled context в fetchIndicatorFromURL и collectDemographics."
 
 **Результат:** Code review — замечаний нет: контекст корректно проброшен, сигналы обрабатываются, CloseIdleConnections вызывается. Добавлены тесты: TestFetchIndicatorFromURLCancelledContext (отменённый контекст → ошибка), TestCollectDemographicsCancelled (отменённый контекст → пустой слайс). Итого 31 тест, все проходят.
+
+### Итого
+- Количество промптов: 2
+- Что исправлено вручную: исправлена проверка в TestCollectDemographicsCancelled — collectDemographics возвращает nil-слайс при пустом результате (корректное поведение Go), а не пустой ненулевой слайс; тест заменён с records == nil на len(records) != 0
+- Время: ~15 мин
