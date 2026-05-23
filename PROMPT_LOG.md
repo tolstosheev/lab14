@@ -135,3 +135,8 @@
 **Промпт:** "Реализуй сохранение очищенного DataFrame в Parquet (один файл). Функция save_to_parquet, вызов в main() после агрегации."
 
 **Результат:** Добавлена `save_to_parquet(df, path)` с `df.write_parquet(path)`. Вызов в `main()` после `aggregate_data()`. Файл `data/demographic_data.parquet` (4567 bytes, 10 rows × 10 columns).
+
+### Промпт 2
+**Промпт:** "Добавь тесты на save_to_parquet: успешное сохранение, невалидный путь, round-trip."
+
+**Результат:** Добавлены 3 теста: test_save_parquet_success (файл существует, shape/columns совпадают), test_save_parquet_invalid_path (ошибка), test_save_parquet_roundtrip (значения после чтения совпадают). Все 24 теста проходят.

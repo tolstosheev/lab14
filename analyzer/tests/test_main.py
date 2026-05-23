@@ -2,7 +2,7 @@ import polars as pl
 import pytest
 from pathlib import Path
 
-from analyzer.main import load_demographic_data, clean_demographic_data, aggregate_data
+from analyzer.main import load_demographic_data, clean_demographic_data, aggregate_data, save_to_parquet
 
 
 SAMPLE_NDJSON = (
@@ -244,3 +244,43 @@ def test_aggregate_with_nulls() -> None:
     assert result["population_sum"].to_list() == [1000]
     assert result["birth_rate_count"].to_list() == [1]
     assert result["birth_rate_sum"].to_list() == [10.0]
+
+
+def build_save_df() -> pl.DataFrame:
+    return pl.DataFrame({
+        "country": ["Test"], "year": [2020], "population": [1000],
+        "birth_rate": [10.0], "death_rate": [5.0], "life_expectancy": [70.0],
+        "urban_population": [800], "urban_pct": [80.0], "source": ["test"],
+        "timestamp": ["2020-01-01"],
+    })
+
+
+def test_save_parquet_success(tmp_path: Path) -> None:
+    df = build_save_df()
+    path = str(tmp_path / "test.parquet")
+
+    save_to_parquet(df, path)
+
+    assert Path(path).exists()
+    loaded = pl.read_parquet(path)
+    assert loaded.shape == df.shape
+    assert loaded.columns == df.columns
+
+
+def test_save_parquet_invalid_path() -> None:
+    df = build_save_df()
+
+    with pytest.raises(Exception):
+        save_to_parquet(df, "/invalid/path/output.parquet")
+
+
+def test_save_parquet_roundtrip(tmp_path: Path) -> None:
+    df = build_save_df()
+    path = str(tmp_path / "roundtrip.parquet")
+
+    save_to_parquet(df, path)
+
+    loaded = pl.read_parquet(path)
+    assert loaded["year"].to_list() == [2020]
+    assert loaded["population"].to_list() == [1000]
+    assert loaded["birth_rate"].to_list() == [10.0]
