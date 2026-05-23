@@ -158,3 +158,8 @@
 **Промпт:** "Добавь тесты для DuckDB анализа: периоды, агрегаты, пустые данные, невалидный путь, smoke-тест compare_performance."
 
 **Результат:** Добавлены 6 тестов: test_duckdb_returns_correct_periods, test_duckdb_all_years, test_duckdb_aggregate_values, test_duckdb_invalid_path, test_duckdb_empty_data, test_compare_performance_runs. Исправлен импорт в `main.py` (try/except для запуска и как модуля), установлен pyarrow. Все 30 тестов проходят.
+
+### Промпт 3
+**Промпт:** "Создай task8.md с результатами DuckDB запроса и сравнением производительности."
+
+**Результат:** Создан `task8.md` с таблицей агрегатов по периодам (население -2.8M, рождаемость -2.42, смертность +1.12), графиком изменений и сравнением Polars (0.0016s) vs DuckDB (0.0052s, в 0.31x медленнее на 10 rows).
