@@ -6,9 +6,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"sync"
 	"time"
 )
+
+var httpClient = &http.Client{Timeout: 30 * time.Second}
 
 type DemographicRecord struct {
 	Country         string    `json:"country"`
@@ -24,13 +27,11 @@ type DemographicRecord struct {
 }
 
 type WBSeries struct {
-	Indicator string
-	Values    map[int]float64
+	Values map[int]float64
 }
 
 func fetchIndicatorFromURL(url string) (*WBSeries, error) {
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Get(url)
+	resp, err := httpClient.Get(url)
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
 	}
@@ -120,15 +121,21 @@ func collectDemographics() []DemographicRecord {
 		}
 	}
 
-	years := make(map[int]bool)
+	yearSet := make(map[int]bool)
 	for _, s := range seriesMap {
 		for y := range s.Values {
-			years[y] = true
+			yearSet[y] = true
 		}
 	}
 
+	years := make([]int, 0, len(yearSet))
+	for y := range yearSet {
+		years = append(years, y)
+	}
+	sort.Ints(years)
+
 	var records []DemographicRecord
-	for year := range years {
+	for _, year := range years {
 		pop := int64(0)
 		if v, ok := seriesMap["SP.POP.TOTL"].Values[year]; ok {
 			pop = int64(v)
@@ -171,13 +178,10 @@ func collectDemographics() []DemographicRecord {
 	return records
 }
 
-func main() {
-	records := collectDemographics()
-
-	file, err := os.Create("../data/demographic_data.json")
+func writeRecords(records []DemographicRecord, filePath string) error {
+	file, err := os.Create(filePath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to create file: %v", err)
-		os.Exit(1)
+		return fmt.Errorf("create file: %w", err)
 	}
 	defer file.Close()
 
@@ -185,9 +189,20 @@ func main() {
 	for _, r := range records {
 		err := enc.Encode(r)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to encode record: %v", err)
-			os.Exit(1)
+			return fmt.Errorf("encode record: %w", err)
 		}
+	}
+
+	return nil
+}
+
+func main() {
+	records := collectDemographics()
+
+	err := writeRecords(records, "../data/demographic_data.json")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to write records: %v", err)
+		os.Exit(1)
 	}
 
 	fmt.Printf("Collected %d demographic records\n", len(records))

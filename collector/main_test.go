@@ -4,93 +4,160 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
-func TestFetchIndicatorFromURLSuccess(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`[{"page":1,"pages":1,"per_page":50,"total":2},[{"indicator":{"id":"SP.POP.TOTL"},"country":{"id":"RU"},"date":"2020","value":145245148,"unit":"","obs_status":"","decimal":0},{"indicator":{"id":"SP.POP.TOTL"},"country":{"id":"RU"},"date":"2019","value":145453291,"unit":"","obs_status":"","decimal":0}]]`))
+func newTestServer(response string) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(response))
 	}))
-	defer ts.Close()
+}
 
-	series, err := fetchIndicatorFromURL(ts.URL)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func newTestServerStatus(status int) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+	}))
+}
+
+func TestFetchIndicatorFromURL(t *testing.T) {
+	tests := []struct {
+		name     string
+		response string
+		want     map[int]float64
+		wantErr  bool
+	}{
+		{
+			name:     "success with multiple years",
+			response: `[{"page":1,"pages":1},[{"date":"2020","value":145245148},{"date":"2019","value":145453291}]]`,
+			want:     map[int]float64{2020: 145245148, 2019: 145453291},
+			wantErr:  false,
+		},
+		{
+			name:     "null value excluded",
+			response: `[{"page":1,"pages":1},[{"date":"2025","value":null}]]`,
+			want:     map[int]float64{},
+			wantErr:  false,
+		},
+		{
+			name:     "old year excluded",
+			response: `[{"page":1,"pages":1},[{"date":"2000","value":1000000}]]`,
+			want:     map[int]float64{},
+			wantErr:  false,
+		},
+		{
+			name:     "boundary year 2015 included",
+			response: `[{"page":1,"pages":1},[{"date":"2015","value":144640716}]]`,
+			want:     map[int]float64{2015: 144640716},
+			wantErr:  false,
+		},
+		{
+			name:     "boundary year 2025 included",
+			response: `[{"page":1,"pages":1},[{"date":"2025","value":143000000}]]`,
+			want:     map[int]float64{2025: 143000000},
+			wantErr:  false,
+		},
+		{
+			name:     "multiple values all null",
+			response: `[{"page":1,"pages":1},[{"date":"2020","value":null},{"date":"2021","value":null}]]`,
+			want:     map[int]float64{},
+			wantErr:  false,
+		},
 	}
 
-	if series.Values[2020] != 145245148 {
-		t.Errorf("expected 145245148 for 2020, got %f", series.Values[2020])
-	}
-	if series.Values[2019] != 145453291 {
-		t.Errorf("expected 145453291 for 2019, got %f", series.Values[2019])
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ts := newTestServer(tt.response)
+			defer ts.Close()
+
+			got, err := fetchIndicatorFromURL(ts.URL)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("fetchIndicatorFromURL() error = %v, wantErr = %v", err, tt.wantErr)
+				return
+			}
+			if len(got.Values) != len(tt.want) {
+				t.Errorf("got %d values, want %d", len(got.Values), len(tt.want))
+				return
+			}
+			for k, v := range tt.want {
+				if got.Values[k] != v {
+					t.Errorf("Values[%d] = %f, want %f", k, got.Values[k], v)
+				}
+			}
+		})
 	}
 }
 
-func TestFetchIndicatorFromURLNullValue(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`[{"page":1,"pages":1},[{"country":{"id":"RU"},"date":"2025","value":null}]]`))
-	}))
-	defer ts.Close()
-
-	series, err := fetchIndicatorFromURL(ts.URL)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestFetchIndicatorFromURLErrors(t *testing.T) {
+	tests := []struct {
+		name    string
+		server  *httptest.Server
+		wantErr bool
+	}{
+		{
+			name:    "invalid JSON",
+			server:  newTestServer(`not json`),
+			wantErr: true,
+		},
+		{
+			name:    "empty array",
+			server:  newTestServer(`[]`),
+			wantErr: true,
+		},
+		{
+			name:    "single element array",
+			server:  newTestServer(`[{}]`),
+			wantErr: true,
+		},
+		{
+			name:    "server error 500",
+			server:  newTestServerStatus(http.StatusInternalServerError),
+			wantErr: true,
+		},
+		{
+			name:    "server error 403",
+			server:  newTestServerStatus(http.StatusForbidden),
+			wantErr: true,
+		},
 	}
 
-	if _, ok := series.Values[2025]; ok {
-		t.Error("expected 2025 to be excluded (null value)")
-	}
-}
-
-func TestFetchIndicatorFromURLOldYear(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`[{"page":1,"pages":1},[{"country":{"id":"RU"},"date":"2000","value":1000000}]]`))
-	}))
-	defer ts.Close()
-
-	series, err := fetchIndicatorFromURL(ts.URL)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if _, ok := series.Values[2000]; ok {
-		t.Error("expected year 2000 to be excluded (< 2015)")
-	}
-}
-
-func TestFetchIndicatorFromURLInvalidJSON(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`not json`))
-	}))
-	defer ts.Close()
-
-	_, err := fetchIndicatorFromURL(ts.URL)
-	if err == nil {
-		t.Error("expected error for invalid JSON")
-	}
-}
-
-func TestFetchIndicatorFromURLEmptyArray(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`[]`))
-	}))
-	defer ts.Close()
-
-	_, err := fetchIndicatorFromURL(ts.URL)
-	if err == nil {
-		t.Error("expected error for empty array")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			defer tt.server.Close()
+			_, err := fetchIndicatorFromURL(tt.server.URL)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("fetchIndicatorFromURL() error = %v, wantErr = %v", err, tt.wantErr)
+			}
+		})
 	}
 }
 
-func TestFetchIndicatorFromURLServerError(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer ts.Close()
+func TestWBURL(t *testing.T) {
+	tests := []struct {
+		name      string
+		indicator string
+		want      string
+	}{
+		{
+			name:      "population indicator",
+			indicator: "SP.POP.TOTL",
+			want:      "https://api.worldbank.org/v2/country/RU/indicator/SP.POP.TOTL?format=json&per_page=100",
+		},
+		{
+			name:      "birth rate indicator",
+			indicator: "SP.DYN.CBRT.IN",
+			want:      "https://api.worldbank.org/v2/country/RU/indicator/SP.DYN.CBRT.IN?format=json&per_page=100",
+		},
+	}
 
-	_, err := fetchIndicatorFromURL(ts.URL)
-	if err == nil {
-		t.Error("expected error for server error")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := wbURL(tt.indicator)
+			if got != tt.want {
+				t.Errorf("wbURL() = %s, want %s", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -101,68 +168,115 @@ func TestCollectDemographics(t *testing.T) {
 		t.Fatal("expected at least 1 record")
 	}
 
-	for _, r := range records {
+	prevYear := 0
+	for i, r := range records {
 		if r.Country != "Российская Федерация" {
-			t.Errorf("expected Российская Федерация, got %s", r.Country)
+			t.Errorf("records[%d].Country = %s, want Российская Федерация", i, r.Country)
 		}
 		if r.Year < 2015 || r.Year > 2025 {
-			t.Errorf("year out of range: %d", r.Year)
+			t.Errorf("records[%d].Year = %d, out of range [2015, 2025]", i, r.Year)
 		}
 		if r.Population <= 0 {
-			t.Errorf("expected positive population for %d, got %d", r.Year, r.Population)
+			t.Errorf("records[%d].Population = %d, want > 0", i, r.Population)
 		}
 		if r.Source != "world_bank" {
-			t.Errorf("expected source world_bank, got %s", r.Source)
+			t.Errorf("records[%d].Source = %s, want world_bank", i, r.Source)
 		}
 		if r.BirthRate <= 0 {
-			t.Errorf("expected positive birth rate for %d, got %f", r.Year, r.BirthRate)
+			t.Errorf("records[%d].BirthRate = %f, want > 0", i, r.BirthRate)
 		}
 		if r.DeathRate <= 0 {
-			t.Errorf("expected positive death rate for %d, got %f", r.Year, r.DeathRate)
+			t.Errorf("records[%d].DeathRate = %f, want > 0", i, r.DeathRate)
 		}
 		if r.LifeExpectancy <= 0 {
-			t.Errorf("expected positive life expectancy for %d, got %f", r.Year, r.LifeExpectancy)
+			t.Errorf("records[%d].LifeExpectancy = %f, want > 0", i, r.LifeExpectancy)
+		}
+		if r.Timestamp.IsZero() {
+			t.Errorf("records[%d].Timestamp is zero", i)
+		}
+		if i > 0 && r.Year <= prevYear {
+			t.Errorf("records not sorted by year: %d after %d", r.Year, prevYear)
+		}
+		prevYear = r.Year
+	}
+}
+
+func TestCollectDemographicsFieldsConsistent(t *testing.T) {
+	records := collectDemographics()
+
+	for _, r := range records {
+		expectedUrbanPct := float64(0)
+		if r.Population > 0 && r.UrbanPopulation > 0 {
+			expectedUrbanPct = float64(r.UrbanPopulation) / float64(r.Population) * 100
+		}
+		if r.UrbanPct != expectedUrbanPct {
+			t.Errorf("year %d: UrbanPct = %f, want %f", r.Year, r.UrbanPct, expectedUrbanPct)
 		}
 	}
 }
 
-func TestJSONSerialization(t *testing.T) {
-	records := collectDemographics()
-	if len(records) == 0 {
-		t.Fatal("no records to serialize")
+func TestWriteRecords(t *testing.T) {
+	records := []DemographicRecord{
+		{Country: "Российская Федерация", Year: 2020, Population: 145245148, BirthRate: 9.8, DeathRate: 14.6, LifeExpectancy: 71.3, Source: "world_bank"},
 	}
 
-	data, err := json.Marshal(records[0])
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "test.json")
+
+	err := writeRecords(records, filePath)
 	if err != nil {
-		t.Fatalf("marshal error: %v", err)
+		t.Fatalf("writeRecords() error = %v", err)
+	}
+
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		t.Fatalf("failed to read output file: %v", err)
 	}
 
 	var decoded DemographicRecord
 	err = json.Unmarshal(data, &decoded)
 	if err != nil {
-		t.Fatalf("unmarshal error: %v", err)
+		t.Fatalf("failed to unmarshal output: %v", err)
 	}
 
-	if decoded.Year != records[0].Year {
-		t.Errorf("expected year %d, got %d", records[0].Year, decoded.Year)
+	if decoded.Year != 2020 {
+		t.Errorf("decoded.Year = %d, want 2020", decoded.Year)
 	}
-}
-
-func TestWBURL(t *testing.T) {
-	url := wbURL("SP.POP.TOTL")
-	expected := "https://api.worldbank.org/v2/country/RU/indicator/SP.POP.TOTL?format=json&per_page=100"
-	if url != expected {
-		t.Errorf("expected %s, got %s", expected, url)
+	if decoded.Country != "Российская Федерация" {
+		t.Errorf("decoded.Country = %s, want Российская Федерация", decoded.Country)
 	}
 }
 
-func TestYearRange(t *testing.T) {
+func TestWriteRecordsFileError(t *testing.T) {
+	err := writeRecords(nil, "/invalid/path/file.json")
+	if err == nil {
+		t.Error("expected error for invalid path")
+	}
+}
+
+func TestJSONSerializationRoundTrip(t *testing.T) {
 	records := collectDemographics()
-
-	years := make(map[int]bool)
-	for _, r := range records {
-		years[r.Year] = true
+	if len(records) == 0 {
+		t.Fatal("no records to serialize")
 	}
 
-	t.Logf("Years with data: %v", len(years))
+	for i, original := range records {
+		data, err := json.Marshal(original)
+		if err != nil {
+			t.Fatalf("records[%d] marshal error: %v", i, err)
+		}
+
+		var decoded DemographicRecord
+		err = json.Unmarshal(data, &decoded)
+		if err != nil {
+			t.Fatalf("records[%d] unmarshal error: %v", i, err)
+		}
+
+		if decoded.Year != original.Year {
+			t.Errorf("records[%d] Year mismatch: %d vs %d", i, decoded.Year, original.Year)
+		}
+		if decoded.Population != original.Population {
+			t.Errorf("records[%d] Population mismatch: %d vs %d", i, decoded.Population, original.Population)
+		}
+	}
 }
