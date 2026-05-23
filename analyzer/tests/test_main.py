@@ -182,27 +182,30 @@ def build_agg_df(years: list[int]) -> pl.DataFrame:
     return pl.DataFrame(rows)
 
 
-def test_aggregate_two_periods() -> None:
-    df = build_agg_df([2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024])
+@pytest.mark.parametrize(
+    "years, exp_periods, exp_counts",
+    [
+        ([2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024],
+         ["2015-2019", "2020-2024"], [5, 5]),
+        ([2015, 2016, 2017], ["2015-2019"], [3]),
+        ([2020, 2021, 2022, 2023, 2024], ["2020-2024"], [5]),
+        ([2019, 2020], ["2015-2019", "2020-2024"], [1, 1]),
+        ([2015, 2018, 2022], ["2015-2019", "2020-2024"], [2, 1]),
+        ([2021], ["2020-2024"], [1]),
+        ([2015], ["2015-2019"], [1]),
+    ],
+)
+def test_aggregate_periods(
+    years: list[int], exp_periods: list[str], exp_counts: list[int]
+) -> None:
+    df = build_agg_df(years)
 
     result = aggregate_data(df)
 
-    periods = result["period"].to_list()
-    assert periods == ["2015-2019", "2020-2024"]
+    assert result["period"].to_list() == exp_periods
     for col in result.columns:
         if col.endswith("_count"):
-            assert result[col].to_list() == [5, 5], f"{col} expected [5, 5]"
-
-
-def test_aggregate_single_period() -> None:
-    df = build_agg_df([2015, 2016, 2017])
-
-    result = aggregate_data(df)
-
-    assert result["period"].to_list() == ["2015-2019"]
-    for col in result.columns:
-        if col.endswith("_count"):
-            assert result[col].to_list() == [3], f"{col} expected [3]"
+            assert result[col].to_list() == exp_counts, f"{col} expected {exp_counts}"
 
 
 def test_aggregate_empty_dataframe() -> None:
@@ -222,3 +225,22 @@ def test_aggregate_empty_dataframe() -> None:
     result = aggregate_data(df)
 
     assert result.shape == (0, 31)
+
+
+def test_aggregate_with_nulls() -> None:
+    df = pl.DataFrame([
+        {"country": "Test", "year": 2020, "population": 1000, "birth_rate": 10.0,
+         "death_rate": 5.0, "life_expectancy": 70.0, "urban_population": 800,
+         "urban_pct": 80.0, "source": "test", "timestamp": "2020-01-01"},
+        {"country": "Test", "year": 2021, "population": None, "birth_rate": None,
+         "death_rate": None, "life_expectancy": None, "urban_population": None,
+         "urban_pct": None, "source": "test", "timestamp": "2020-01-01"},
+    ])
+
+    result = aggregate_data(df)
+
+    assert result["period"].to_list() == ["2020-2024"]
+    assert result["population_count"].to_list() == [1]
+    assert result["population_sum"].to_list() == [1000]
+    assert result["birth_rate_count"].to_list() == [1]
+    assert result["birth_rate_sum"].to_list() == [10.0]
