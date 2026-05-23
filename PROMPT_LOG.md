@@ -89,3 +89,8 @@
 **Промпт:** "Добавь тесты на clean_demographic_data: дубликаты, null population → 0, null rate → 0, пустой DataFrame, чистые данные неизменны."
 
 **Результат:** Добавлены 5 тестов: test_clean_removes_duplicates (2 строки с годом 2020 → 1 строка), test_clean_fills_population_null (population=None → 0), test_clean_fills_rate_null (birth_rate=None → 0.0 при медиане None), test_clean_empty_dataframe (пустой DF → пустой DF), test_clean_clean_data_unchanged (чистые данные не меняются). Все 12 тестов проходят.
+
+### Промпт 3
+**Промпт:** "Заполни task5.md документацией шагов очистки данных."
+
+**Результат:** task5.md заполнен — описание каждого шага очистки, edge cases, результаты выполнения, список тестов, ручное исправление.
