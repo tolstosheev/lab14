@@ -136,6 +136,29 @@ func TestFetchIndicatorFromURLErrors(t *testing.T) {
 	}
 }
 
+func TestFetchIndicatorFromURLCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	ts := newTestServer(`[{"page":1,"pages":1},[]]`)
+	defer ts.Close()
+
+	_, err := fetchIndicatorFromURL(ctx, ts.URL)
+	if err == nil {
+		t.Error("expected error for cancelled context")
+	}
+}
+
+func TestCollectDemographicsCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	records := collectDemographics(ctx)
+	if len(records) != 0 {
+		t.Errorf("expected 0 records for cancelled context, got %d", len(records))
+	}
+}
+
 func TestWBURL(t *testing.T) {
 	tests := []struct {
 		name      string

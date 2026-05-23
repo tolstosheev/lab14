@@ -33,7 +33,7 @@
 
 ### Итого
 - Количество промптов: 2
-- Что исправлено вручную: нет
+- Что исправлено вручную: —
 - Время: ~15 мин
 
 ## Задание 3: Graceful shutdown
@@ -43,3 +43,8 @@
 **Промпт:** "Реализуй graceful shutdown. Добавь обработку SIGINT/SIGTERM через signal.Notify. Передавай context.Context в fetchIndicatorFromURL (NewRequestWithContext) и collectDemographics. При сигнале — отмена контекста, прерывание HTTP-запросов, флаш буфера, закрытие соединений."
 
 **Результат:** В fetchIndicatorFromURL добавлен параметр ctx context.Context, httpClient.Get заменён на NewRequestWithContext. В collectDemographics добавлен ctx, пробрасывается во все горутины. В main — context.WithCancel, signal.Notify(os.Interrupt, syscall.SIGTERM), горутина отмены контекста, httpClient.CloseIdleConnections() после записи. Все 29 тестов обновлены (context.Background()), проходят.
+
+### Промпт 2
+**Промпт:** "Проведи code review graceful shutdown. Добавь тесты на отмену контекста: cancelled context в fetchIndicatorFromURL и collectDemographics."
+
+**Результат:** Code review — замечаний нет: контекст корректно проброшен, сигналы обрабатываются, CloseIdleConnections вызывается. Добавлены тесты: TestFetchIndicatorFromURLCancelledContext (отменённый контекст → ошибка), TestCollectDemographicsCancelled (отменённый контекст → пустой слайс). Итого 31 тест, все проходят.
