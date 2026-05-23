@@ -2,7 +2,7 @@ import polars as pl
 import pytest
 from pathlib import Path
 
-from analyzer.main import load_demographic_data
+from analyzer.main import load_demographic_data, clean_demographic_data
 
 
 SAMPLE_NDJSON = (
@@ -92,3 +92,80 @@ def test_load_data_with_nulls(tmp_path: Path) -> None:
     assert df["population"].to_list() == [None]
     assert df["life_expectancy"].to_list() == [None]
     assert df["birth_rate"].to_list() == [10.0]
+
+
+def build_clean_df(rows: list[dict]) -> pl.DataFrame:
+    return pl.DataFrame(rows)
+
+
+def test_clean_removes_duplicates() -> None:
+    df = build_clean_df([
+        {"country": "Test", "year": 2020, "population": 1000, "birth_rate": 10.0,
+         "death_rate": 5.0, "life_expectancy": 70.0, "urban_population": 800,
+         "urban_pct": 80.0, "source": "test", "timestamp": "2020-01-01"},
+        {"country": "Test", "year": 2020, "population": 999, "birth_rate": 9.0,
+         "death_rate": 6.0, "life_expectancy": 71.0, "urban_population": 700,
+         "urban_pct": 70.0, "source": "test", "timestamp": "2020-01-01"},
+    ])
+
+    result = clean_demographic_data(df)
+
+    assert result.shape[0] == 1
+    assert result["year"].to_list() == [2020]
+
+
+def test_clean_fills_population_null() -> None:
+    df = build_clean_df([
+        {"country": "Test", "year": 2020, "population": None, "birth_rate": 10.0,
+         "death_rate": 5.0, "life_expectancy": 70.0, "urban_population": 800,
+         "urban_pct": 80.0, "source": "test", "timestamp": "2020-01-01"},
+    ])
+
+    result = clean_demographic_data(df)
+
+    assert result["population"].to_list() == [0]
+
+
+def test_clean_fills_rate_null() -> None:
+    df = build_clean_df([
+        {"country": "Test", "year": 2020, "population": 1000, "birth_rate": None,
+         "death_rate": 5.0, "life_expectancy": 70.0, "urban_population": 800,
+         "urban_pct": 80.0, "source": "test", "timestamp": "2020-01-01"},
+    ])
+
+    result = clean_demographic_data(df)
+
+    assert result["birth_rate"].to_list() == [0.0]
+
+
+def test_clean_empty_dataframe() -> None:
+    df = pl.DataFrame({
+        "country": pl.Series([], dtype=pl.String),
+        "year": pl.Series([], dtype=pl.Int64),
+        "population": pl.Series([], dtype=pl.Int64),
+        "birth_rate": pl.Series([], dtype=pl.Float64),
+        "death_rate": pl.Series([], dtype=pl.Float64),
+        "life_expectancy": pl.Series([], dtype=pl.Float64),
+        "urban_population": pl.Series([], dtype=pl.Int64),
+        "urban_pct": pl.Series([], dtype=pl.Float64),
+        "source": pl.Series([], dtype=pl.String),
+        "timestamp": pl.Series([], dtype=pl.String),
+    })
+
+    result = clean_demographic_data(df)
+
+    assert result.shape == (0, 10)
+
+
+def test_clean_clean_data_unchanged() -> None:
+    df = build_clean_df([
+        {"country": "Test", "year": 2020, "population": 1000, "birth_rate": 10.0,
+         "death_rate": 5.0, "life_expectancy": 70.0, "urban_population": 800,
+         "urban_pct": 80.0, "source": "test", "timestamp": "2020-01-01"},
+    ])
+
+    result = clean_demographic_data(df)
+
+    assert result["year"].to_list() == [2020]
+    assert result["population"].to_list() == [1000]
+    assert result["birth_rate"].to_list() == [10.0]

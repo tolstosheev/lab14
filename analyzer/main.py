@@ -1,4 +1,9 @@
+import os
+from pathlib import Path
+
 import polars as pl
+
+HERE = Path(__file__).parent
 
 
 def load_demographic_data(path: str) -> pl.DataFrame:
@@ -22,8 +27,9 @@ def clean_demographic_data(df: pl.DataFrame) -> pl.DataFrame:
         nulls = df[col].null_count()
         if nulls > 0:
             median = df[col].median()
-            print(f"Filled {nulls} nulls in {col} with median ({median})")
-            df = df.with_columns(df[col].fill_null(median).alias(col))
+            fill = 0.0 if median is None else median
+            print(f"Filled {nulls} nulls in {col} with median ({fill})")
+            df = df.with_columns(df[col].fill_null(fill).alias(col))
 
     urban_pct_nulls = df["urban_pct"].null_count()
     if urban_pct_nulls > 0:
@@ -42,7 +48,7 @@ def clean_demographic_data(df: pl.DataFrame) -> pl.DataFrame:
 
 
 def main() -> None:
-    df = load_demographic_data("../data/demographic_data.json")
+    df = load_demographic_data(str(HERE / "../data/demographic_data.json"))
 
     print("Before cleaning:")
     print(f"Shape: {df.shape[0]} rows x {df.shape[1]} columns")
