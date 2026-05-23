@@ -1,0 +1,194 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"sync"
+	"time"
+)
+
+type DemographicRecord struct {
+	Country         string    `json:"country"`
+	Year            int       `json:"year"`
+	Population      int64     `json:"population"`
+	BirthRate       float64   `json:"birth_rate"`
+	DeathRate       float64   `json:"death_rate"`
+	LifeExpectancy  float64   `json:"life_expectancy"`
+	UrbanPopulation int64     `json:"urban_population"`
+	UrbanPct        float64   `json:"urban_pct"`
+	Source          string    `json:"source"`
+	Timestamp       time.Time `json:"timestamp"`
+}
+
+type WBSeries struct {
+	Indicator string
+	Values    map[int]float64
+}
+
+func fetchIndicatorFromURL(url string) (*WBSeries, error) {
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return nil, fmt.Errorf("fetch: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read body: %w", err)
+	}
+
+	var raw []json.RawMessage
+	err = json.Unmarshal(body, &raw)
+	if err != nil {
+		return nil, fmt.Errorf("unmarshal: %w", err)
+	}
+
+	if len(raw) < 2 {
+		return nil, fmt.Errorf("unexpected response: %d elements", len(raw))
+	}
+
+	var records []struct {
+		Value *float64 `json:"value"`
+		Year  string   `json:"date"`
+	}
+	err = json.Unmarshal(raw[1], &records)
+	if err != nil {
+		return nil, fmt.Errorf("unmarshal data: %w", err)
+	}
+
+	values := make(map[int]float64)
+	for _, r := range records {
+		if r.Value != nil {
+			var year int
+			fmt.Sscanf(r.Year, "%d", &year)
+			if year >= 2015 && year <= 2025 {
+				values[year] = *r.Value
+			}
+		}
+	}
+
+	return &WBSeries{Values: values}, nil
+}
+
+func wbURL(indicator string) string {
+	return fmt.Sprintf("https://api.worldbank.org/v2/country/RU/indicator/%s?format=json&per_page=100", indicator)
+}
+
+func collectDemographics() []DemographicRecord {
+	indicators := []string{
+		"SP.POP.TOTL",
+		"SP.DYN.CBRT.IN",
+		"SP.DYN.CDRT.IN",
+		"SP.DYN.LE00.IN",
+		"SP.URB.TOTL",
+	}
+
+	type result struct {
+		indicator string
+		series    *WBSeries
+		err       error
+	}
+
+	ch := make(chan result, len(indicators))
+	var wg sync.WaitGroup
+
+	for _, ind := range indicators {
+		wg.Add(1)
+		go func(indicator string) {
+			defer wg.Done()
+			series, err := fetchIndicatorFromURL(wbURL(indicator))
+			ch <- result{indicator, series, err}
+		}(ind)
+	}
+
+	go func() {
+		wg.Wait()
+		close(ch)
+	}()
+
+	seriesMap := make(map[string]*WBSeries)
+	for r := range ch {
+		if r.err != nil {
+			fmt.Fprintf(os.Stderr, "WARNING: %v\n", r.err)
+			seriesMap[r.indicator] = &WBSeries{Values: make(map[int]float64)}
+		} else {
+			seriesMap[r.indicator] = r.series
+		}
+	}
+
+	years := make(map[int]bool)
+	for _, s := range seriesMap {
+		for y := range s.Values {
+			years[y] = true
+		}
+	}
+
+	var records []DemographicRecord
+	for year := range years {
+		pop := int64(0)
+		if v, ok := seriesMap["SP.POP.TOTL"].Values[year]; ok {
+			pop = int64(v)
+		}
+		birth := 0.0
+		if v, ok := seriesMap["SP.DYN.CBRT.IN"].Values[year]; ok {
+			birth = v
+		}
+		death := 0.0
+		if v, ok := seriesMap["SP.DYN.CDRT.IN"].Values[year]; ok {
+			death = v
+		}
+		lifeExp := 0.0
+		if v, ok := seriesMap["SP.DYN.LE00.IN"].Values[year]; ok {
+			lifeExp = v
+		}
+		urbanPop := int64(0)
+		if v, ok := seriesMap["SP.URB.TOTL"].Values[year]; ok {
+			urbanPop = int64(v)
+		}
+		urbanPct := 0.0
+		if pop > 0 && urbanPop > 0 {
+			urbanPct = float64(urbanPop) / float64(pop) * 100
+		}
+
+		records = append(records, DemographicRecord{
+			Country:          "Российская Федерация",
+			Year:             year,
+			Population:       pop,
+			BirthRate:        birth,
+			DeathRate:        death,
+			LifeExpectancy:   lifeExp,
+			UrbanPopulation:  urbanPop,
+			UrbanPct:         urbanPct,
+			Source:           "world_bank",
+			Timestamp:        time.Now(),
+		})
+	}
+
+	return records
+}
+
+func main() {
+	records := collectDemographics()
+
+	file, err := os.Create("../data/demographic_data.json")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to create file: %v", err)
+		os.Exit(1)
+	}
+	defer file.Close()
+
+	enc := json.NewEncoder(file)
+	for _, r := range records {
+		err := enc.Encode(r)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "failed to encode record: %v", err)
+			os.Exit(1)
+		}
+	}
+
+	fmt.Printf("Collected %d demographic records\n", len(records))
+}
